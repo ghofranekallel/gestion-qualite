@@ -1,0 +1,10 @@
+{
+  "name": "Gestion Qualité Pro",
+  "description": "Système de gestion de la qualité pour les ateliers de menuiserie avec scan caméra des codes-barres OF, situation du produit (reste en stock ou à livrer) et décrémentation automatique du stock.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
