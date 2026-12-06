@@ -1,4 +1,4 @@
-# Gestion Qualité – Mur Rideau
+# Gestion Qualité
 
 ## Présentation
 
