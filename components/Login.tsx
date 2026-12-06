@@ -1,6 +1,6 @@
 
-import React, { useState } from 'react';
-import { checkUserId } from '../services/googleScriptService';
+import React, { useState, useEffect } from 'react';
+import { checkUserId, DEFAULT_OPERATORS, fetchOperatorsFromSheet, OperatorOption } from '../services/googleScriptService';
 import { User } from '../types';
 import { ShieldCheck, Loader2 } from 'lucide-react';
 
@@ -12,6 +12,19 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
   const [id, setId] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [operators, setOperators] = useState<OperatorOption[]>(DEFAULT_OPERATORS);
+
+  useEffect(() => {
+    let active = true;
+    fetchOperatorsFromSheet().then((list) => {
+      if (active && list.length > 0) {
+        setOperators(list);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,7 +74,7 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
               value={id}
               onChange={(e) => setId(e.target.value)}
               className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all text-lg text-center"
-              placeholder="Ex: 001"
+              placeholder="Ex: 123456"
               disabled={loading}
             />
           </div>
@@ -91,18 +104,14 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
             Opérateurs configurés dans Google Sheet (onglet « userId »)
           </p>
           <div className="flex flex-wrap justify-center gap-2">
-            {[
-              { id: '123', label: '123 - Jean Dupont' },
-              { id: '001', label: '001 - Michel Bernard' },
-              { id: 'admin', label: 'admin - Superviseur' }
-            ].map(userItem => (
+            {operators.map(userItem => (
               <button
                 key={userItem.id}
                 type="button"
                 onClick={() => setId(userItem.id)}
                 className="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-600 px-2.5 py-1 rounded-lg border border-slate-200 transition-colors"
               >
-                {userItem.label}
+                {userItem.id} - {userItem.nom}
               </button>
             ))}
           </div>

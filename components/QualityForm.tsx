@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { PageType, User, QualityRecord, RecentRecord, ProductSituation } from '../types';
-import { saveData, getRecentData, SHEET_URL, SHEET_ID } from '../services/googleScriptService';
+import { PageType, User, QualityRecord, RecentRecord, ProductSituation, ValidOfItem, OfValidationResult } from '../types';
+import { saveData, getRecentData, getActiveSheetUrl, getActiveSheetId, checkOfNumber, getValidOfList } from '../services/googleScriptService';
 import { 
   ArrowLeft, 
   Send, 
@@ -10,7 +10,6 @@ import {
   Calendar, 
   Hash, 
   FileText, 
-  Table as TableIcon, 
   Loader2, 
   Camera, 
   Package, 
@@ -22,7 +21,10 @@ import {
   Minus,
   FileSpreadsheet,
   ExternalLink,
-  User as UserIcon
+  User as UserIcon,
+  XCircle,
+  ShieldCheck,
+  Building2
 } from 'lucide-react';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 
@@ -35,6 +37,7 @@ interface QualityFormProps {
 const QualityForm: React.FC<QualityFormProps> = ({ section, onNavigate, user }) => {
   const [ofNumber, setOfNumber] = useState('');
   const [situation, setSituation] = useState<ProductSituation>('Reste en stock');
+  const [clientChantier, setClientChantier] = useState('');
   const [baseStock, setBaseStock] = useState<number>(10);
   const [showAdjustBaseStock, setShowAdjustBaseStock] = useState(false);
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
@@ -42,9 +45,16 @@ const QualityForm: React.FC<QualityFormProps> = ({ section, onNavigate, user }) 
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<{ type: 'success' | 'error', message: string } | null>(null);
   const [recentRecords, setRecentRecords] = useState<RecentRecord[]>([]);
-  const [loadingRecords, setLoadingRecords] = useState(true);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [lastScannedOf, setLastScannedOf] = useState<string | null>(null);
+
+  // OF Validation State & Known OF list
+  const [validOfsList, setValidOfsList] = useState<ValidOfItem[]>([]);
+  const [ofValidation, setOfValidation] = useState<{
+    status: 'idle' | 'checking' | 'valid' | 'invalid';
+    message?: string;
+    ofDetails?: ValidOfItem;
+  }>({ status: 'idle' });
 
   const getSectionTitle = () => {
     switch (section) {
@@ -67,17 +77,54 @@ const QualityForm: React.FC<QualityFormProps> = ({ section, onNavigate, user }) 
   };
 
   const fetchRecent = async () => {
-    setLoadingRecords(true);
     const data = await getRecentData(section);
     setRecentRecords(data);
-    setLoadingRecords(false);
   };
 
   useEffect(() => {
     fetchRecent();
+    // Load known valid OFs
+    setValidOfsList(getValidOfList());
     // Default base stock on section change
     setBaseStock(10);
   }, [section]);
+
+  // Real-time verification of OF number
+  useEffect(() => {
+    if (!ofNumber.trim()) {
+      setOfValidation({ status: 'idle' });
+      return;
+    }
+
+    let isCancelled = false;
+    setOfValidation(prev => ({ ...prev, status: 'checking' }));
+
+    const timer = setTimeout(async () => {
+      const result = await checkOfNumber(ofNumber.trim());
+      if (!isCancelled) {
+        if (result.valid) {
+          setOfValidation({
+            status: 'valid',
+            message: result.message || `OF validé (${result.ofDetails?.description || 'Autorisé'})`,
+            ofDetails: result.ofDetails
+          });
+          if (result.ofDetails?.client) {
+            setClientChantier(prev => prev.trim() ? prev : result.ofDetails!.client!);
+          }
+        } else {
+          setOfValidation({
+            status: 'invalid',
+            message: result.message || `Ce numéro d'OF n'existe pas dans votre feuille Google Sheet.`
+          });
+        }
+      }
+    }, 200);
+
+    return () => {
+      isCancelled = true;
+      clearTimeout(timer);
+    };
+  }, [ofNumber]);
 
   // When OF changes, search if there is a known recent record for this OF to pull its current stock
   useEffect(() => {
@@ -113,10 +160,37 @@ const QualityForm: React.FC<QualityFormProps> = ({ section, onNavigate, user }) 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!ofNumber.trim()) return;
+    if (!ofNumber.trim()) {
+      setStatus({ type: 'error', message: "Veuillez saisir ou scanner un numéro d'OF." });
+      return;
+    }
 
     setLoading(true);
     setStatus(null);
+
+    // Strict validation check before saving
+    const ofCheck = await checkOfNumber(ofNumber.trim());
+    if (!ofCheck.valid) {
+      setOfValidation({
+        status: 'invalid',
+        message: ofCheck.message || "Numéro d'OF introuvable dans la feuille Google Sheet des OF."
+      });
+      setStatus({
+        type: 'error',
+        message: ofCheck.message || `❌ Enregistrement bloqué : L'OF "${ofNumber}" n'existe pas dans la base des ordres de fabrication.`
+      });
+      setLoading(false);
+      return;
+    }
+
+    if (situation === 'Va être livré' && !clientChantier.trim()) {
+      setStatus({
+        type: 'error',
+        message: "Veuillez indiquer le nom du client ou du chantier destinataire pour la livraison."
+      });
+      setLoading(false);
+      return;
+    }
 
     const record: QualityRecord = {
       NumOF: ofNumber.trim(),
@@ -124,10 +198,11 @@ const QualityForm: React.FC<QualityFormProps> = ({ section, onNavigate, user }) 
       Nomemploye: user.nom,
       Actions: action,
       IDOperateur: user.id,
-      page: section,
+      page: getSheetTabName(),
       Situation: situation,
       QuantiteStock: finalStock,
-      QuantiteInitiale: baseStock
+      QuantiteInitiale: baseStock,
+      clientChantier: situation === 'Va être livré' ? clientChantier.trim() : undefined
     };
 
     try {
@@ -136,6 +211,8 @@ const QualityForm: React.FC<QualityFormProps> = ({ section, onNavigate, user }) 
         setStatus({ type: 'success', message: res.message });
         setOfNumber('');
         setAction('');
+        setClientChantier('');
+        setOfValidation({ status: 'idle' });
         // Update base stock for subsequent operations if needed
         setBaseStock(finalStock);
         fetchRecent(); // Refresh the preview
@@ -150,7 +227,7 @@ const QualityForm: React.FC<QualityFormProps> = ({ section, onNavigate, user }) 
   };
 
   return (
-    <div className="max-w-5xl mx-auto animate-in fade-in slide-in-from-right-4 duration-400 pb-12">
+    <div className="max-w-2xl mx-auto animate-in fade-in slide-in-from-right-4 duration-400 pb-12">
       <div className="flex items-center mb-8">
         <button 
           id="btn-back-dashboard"
@@ -160,20 +237,30 @@ const QualityForm: React.FC<QualityFormProps> = ({ section, onNavigate, user }) 
         >
           <ArrowLeft className="w-6 h-6 text-slate-600" />
         </button>
-        <div>
-          <h1 className="text-3xl font-extrabold text-slate-900">{getSectionTitle()}</h1>
-          <p className="text-slate-500">Suivi qualité, situation du produit et gestion des stocks</p>
+        <div className="flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-3">
+              <h1 className="text-3xl font-extrabold text-slate-900">{getSectionTitle()}</h1>
+              <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                <FileSpreadsheet className="w-3.5 h-3.5 mr-1 text-blue-600" />
+                Onglet : [{getSheetTabName()}]
+              </span>
+            </div>
+            <p className="text-slate-500 text-sm mt-0.5">Suivi qualité, situation du produit et gestion des stocks</p>
+          </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Form Column */}
-        <div className="lg:col-span-5">
-          <div className="bg-white p-6 rounded-2xl shadow-md border border-slate-100 sticky top-24">
-            <h3 className="text-lg font-bold text-slate-800 mb-5 flex items-center">
-              <Send className="w-5 h-5 mr-2 text-blue-600" /> Nouvel Enregistrement
-            </h3>
-            <form onSubmit={handleSubmit} className="space-y-5">
+      <div className="bg-white p-6 sm:p-8 rounded-2xl shadow-md border border-slate-100">
+        <h3 className="text-lg font-bold text-slate-800 mb-6 flex items-center justify-between border-b border-slate-100 pb-4">
+          <span className="flex items-center">
+            <Send className="w-5 h-5 mr-2 text-blue-600" /> Nouvel Enregistrement
+          </span>
+          <span className="text-xs font-mono font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">
+            [{getSheetTabName()}]
+          </span>
+        </h3>
+        <form onSubmit={handleSubmit} className="space-y-5">
               
               {/* Numéro d'OF avec option caméra scanner */}
               <div className="space-y-2">
@@ -194,11 +281,26 @@ const QualityForm: React.FC<QualityFormProps> = ({ section, onNavigate, user }) 
                     required
                     type="text"
                     autoFocus
+                    list="valid-ofs-list"
                     value={ofNumber}
                     onChange={(e) => setOfNumber(e.target.value)}
                     placeholder="Saisir ou scanner l'OF..."
-                    className="w-full pl-4 pr-28 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all font-mono font-bold text-slate-800 text-base"
+                    className={`w-full pl-4 pr-28 py-3 bg-slate-50 border rounded-xl focus:ring-2 outline-none transition-all font-mono font-bold text-slate-800 text-base ${
+                      ofValidation.status === 'valid' 
+                        ? 'border-emerald-400 bg-emerald-50/20 focus:ring-emerald-400' 
+                        : ofValidation.status === 'invalid' 
+                          ? 'border-rose-400 bg-rose-50/20 focus:ring-rose-400' 
+                          : 'border-slate-200 focus:ring-blue-500'
+                    }`}
                   />
+                  <datalist id="valid-ofs-list">
+                    {validOfsList.map((item, idx) => (
+                      <option key={idx} value={item.of}>
+                        {item.description ? `${item.of} - ${item.description}` : item.of}
+                      </option>
+                    ))}
+                  </datalist>
+
                   <button
                     id="btn-scan-of"
                     type="button"
@@ -210,8 +312,59 @@ const QualityForm: React.FC<QualityFormProps> = ({ section, onNavigate, user }) 
                     <span>Scanner</span>
                   </button>
                 </div>
+
+                {/* Real-time OF Validation Badge */}
+                {ofValidation.status === 'valid' && (
+                  <div className="p-2.5 bg-emerald-50 border border-emerald-200/80 rounded-xl text-xs text-emerald-800 flex items-center justify-between animate-in fade-in duration-150 shadow-xs">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold">Code-barre / OF Validé</span>
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-200/80 text-emerald-900 font-medium font-mono">
+                            CodeBarre_Atlantic
+                          </span>
+                        </div>
+                        {ofValidation.ofDetails?.description && (
+                          <div className="text-emerald-700 font-normal text-[11px] mt-0.5">
+                            {ofValidation.ofDetails.description}
+                            {ofValidation.ofDetails.client && ` • Chantier: ${ofValidation.ofDetails.client}`}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    {ofValidation.ofDetails?.statut && (
+                      <span className="text-[10px] bg-emerald-200/70 font-semibold px-2 py-0.5 rounded-full text-emerald-900 shrink-0">
+                        {ofValidation.ofDetails.statut}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {ofValidation.status === 'invalid' && ofNumber.trim() && (
+                  <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2 animate-in fade-in duration-150 shadow-xs">
+                    <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <div className="font-bold text-rose-900">OF ou Code-barre Introuvable</div>
+                      <p className="text-rose-700 leading-relaxed">
+                        Le numéro <code className="bg-rose-100 px-1 py-0.5 rounded font-mono font-bold text-rose-950">{ofNumber}</code> n'existe pas dans l'onglet <strong>CodeBarre_Atlantic</strong>.
+                      </p>
+                      <p className="text-[11px] text-rose-600 pt-0.5">
+                        💡 La base des OF et codes-barres est vérifiée dans <strong>CodeBarre_Atlantic</strong>. La feuille <strong>OF</strong> est réservée aux commandes qui vont être livrées.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {ofValidation.status === 'checking' && (
+                  <div className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-500">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
+                    <span>Recherche dans CodeBarre_Atlantic...</span>
+                  </div>
+                )}
+
                 <p className="text-[11px] text-slate-400">
-                  Code-barres OF reconnu automatiquement via la caméra
+                  Numéro vérifié en temps réel dans <strong>CodeBarre_Atlantic</strong>. Les livraisons sont consignées dans la feuille <strong>OF</strong>.
                 </p>
               </div>
 
@@ -332,6 +485,35 @@ const QualityForm: React.FC<QualityFormProps> = ({ section, onNavigate, user }) 
                     {finalStock} dispo
                   </span>
                 </div>
+
+                {/* CHAMP CONDITIONNEL : Client ou Chantier (Apparaît si "Va être livré") */}
+                {situation === 'Va être livré' && (
+                  <div className="space-y-1.5 p-3.5 bg-blue-50/80 border border-blue-200 rounded-xl animate-in fade-in slide-in-from-top-2 duration-200 shadow-xs">
+                    <div className="flex items-center justify-between">
+                      <label htmlFor="input-client-chantier" className="flex items-center text-xs font-bold text-blue-950 uppercase tracking-wider">
+                        <Building2 className="w-3.5 h-3.5 mr-1.5 text-blue-600" />
+                        Client ou Chantier destinataire *
+                      </label>
+                      <span className="text-[10px] bg-blue-100 text-blue-800 px-2 py-0.5 rounded-md font-semibold">
+                        Feuille [OF]
+                      </span>
+                    </div>
+                    <div className="relative">
+                      <input
+                        id="input-client-chantier"
+                        type="text"
+                        required
+                        value={clientChantier}
+                        onChange={(e) => setClientChantier(e.target.value)}
+                        placeholder="Ex: Chantier Résidence Les Pins, Client Dupont..."
+                        className="w-full px-3.5 py-2.5 bg-white border border-blue-300 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none placeholder:text-slate-400 font-medium shadow-2xs"
+                      />
+                    </div>
+                    <p className="text-[11px] text-blue-800/80 leading-relaxed">
+                      Ce nom sera directement enregistré dans la colonne <strong>Client / Chantier</strong> de la feuille <strong>OF</strong> avec le statut <strong>Livré</strong> selon l'ordre strict des champs.
+                    </p>
+                  </div>
+                )}
               </div>
               
               {/* Date */}
@@ -375,10 +557,20 @@ const QualityForm: React.FC<QualityFormProps> = ({ section, onNavigate, user }) 
               <button
                 id="btn-submit-record"
                 type="submit"
-                disabled={loading || !ofNumber.trim()}
-                className="w-full bg-slate-900 hover:bg-blue-600 text-white font-bold py-4 rounded-xl shadow-lg transform active:scale-[0.98] transition-all disabled:opacity-50 disabled:scale-100 flex items-center justify-center space-x-2"
+                disabled={loading || !ofNumber.trim() || ofValidation.status === 'invalid' || ofValidation.status === 'checking'}
+                className={`w-full font-bold py-4 rounded-xl shadow-lg transform active:scale-[0.98] transition-all flex items-center justify-center space-x-2 ${
+                  ofValidation.status === 'invalid'
+                    ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
+                    : 'bg-slate-900 hover:bg-blue-600 text-white disabled:opacity-50 disabled:scale-100'
+                }`}
               >
-                {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <span>Valider l'enregistrement</span>}
+                {loading ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : ofValidation.status === 'invalid' ? (
+                  <span>❌ OF Inexistant — Enregistrement bloqué</span>
+                ) : (
+                  <span>Valider l'enregistrement</span>
+                )}
               </button>
 
               {/* Google Sheets Destination Badge */}
@@ -390,7 +582,7 @@ const QualityForm: React.FC<QualityFormProps> = ({ section, onNavigate, user }) 
                   </span>
                 </div>
                 <a
-                  href={SHEET_URL}
+                  href={getActiveSheetUrl()}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-emerald-700 hover:text-emerald-800 font-semibold flex items-center space-x-1 shrink-0 ml-2"
@@ -400,99 +592,6 @@ const QualityForm: React.FC<QualityFormProps> = ({ section, onNavigate, user }) 
                 </a>
               </div>
             </form>
-          </div>
-        </div>
-
-        {/* Aperçu Column */}
-        <div className="lg:col-span-7">
-          <div className="bg-white rounded-2xl shadow-md border border-slate-100 overflow-hidden">
-            <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-              <div>
-                <h3 className="text-lg font-bold text-slate-800 flex items-center">
-                  <TableIcon className="w-5 h-5 mr-2 text-slate-400" /> Aperçu des derniers OF
-                </h3>
-                <span className="text-xs text-slate-400 flex items-center mt-0.5">
-                  <FileSpreadsheet className="w-3 h-3 mr-1 text-emerald-600" /> 
-                  Onglet Google Sheet : <span className="font-mono font-semibold text-slate-600 ml-1">[{getSheetTabName()}]</span>
-                </span>
-              </div>
-              <button id="btn-refresh-records" onClick={fetchRecent} className="text-xs text-blue-600 hover:underline font-semibold">Rafraîchir</button>
-            </div>
-            
-            <div className="overflow-x-auto">
-              {loadingRecords ? (
-                <div className="flex flex-col items-center justify-center py-20 text-slate-400">
-                  <Loader2 className="w-8 h-8 animate-spin mb-2" />
-                  <p className="text-sm">Chargement de l'aperçu...</p>
-                </div>
-              ) : recentRecords.length === 0 ? (
-                <div className="py-20 text-center text-slate-400 italic">Aucun enregistrement récent</div>
-              ) : (
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-50 text-slate-500 font-bold uppercase text-[10px] tracking-widest border-b border-slate-100">
-                    <tr>
-                      <th className="px-5 py-3">OF</th>
-                      <th className="px-4 py-3">Opérateur</th>
-                      <th className="px-4 py-3">Situation</th>
-                      <th className="px-4 py-3">Stock restant</th>
-                      <th className="px-4 py-3">Date</th>
-                      <th className="px-5 py-3">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-50">
-                    {recentRecords.map((rec) => {
-                      const isLivraison = rec.situation === 'Va être livré';
-                      return (
-                        <tr key={rec.id} className="hover:bg-blue-50/30 transition-colors">
-                          <td className="px-5 py-4 font-mono font-bold text-slate-800">{rec.of}</td>
-                          <td className="px-4 py-4 whitespace-nowrap">
-                            <div className="text-xs font-medium text-slate-800">{rec.employe || user.nom}</div>
-                            <div className="text-[10px] font-mono text-slate-400 flex items-center">
-                              <UserIcon className="w-2.5 h-2.5 mr-0.5" /> ID: {rec.idOperateur || user.id}
-                            </div>
-                          </td>
-                          <td className="px-4 py-4 whitespace-nowrap">
-                            {isLivraison ? (
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                                <Truck className="w-3 h-3 mr-1 text-blue-600" />
-                                Va être livré
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                <Package className="w-3 h-3 mr-1 text-emerald-600" />
-                                Reste en stock
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-4">
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800 font-mono border border-slate-200">
-                              {rec.quantiteStock !== undefined ? rec.quantiteStock : 0}
-                              {isLivraison && (
-                                <span className="ml-1 text-[10px] text-blue-600 font-normal">(-1)</span>
-                              )}
-                            </span>
-                          </td>
-                          <td className="px-4 py-4 text-slate-500 whitespace-nowrap text-xs">
-                            {new Date(rec.date).toLocaleDateString('fr-FR')}
-                          </td>
-                          <td className="px-5 py-4 text-slate-600 max-w-[150px] truncate text-xs" title={rec.action}>
-                            {rec.action || '-'}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
-            </div>
-            <div className="p-4 bg-slate-50 text-[10px] text-slate-400 text-center flex items-center justify-center space-x-2">
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-              <span>
-                Données synchronisées pour l'onglet Google Sheet : <strong>"{getSheetTabName()}"</strong>
-              </span>
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* Barcode Scanner Modal */}

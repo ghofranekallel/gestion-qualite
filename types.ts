@@ -21,10 +21,11 @@ export interface QualityRecord {
   Nomemploye: string;
   Actions: string;
   IDOperateur: string;
-  page: PageType;
+  page: PageType | string;
   QuantiteStock: number;
   Situation: ProductSituation;
   QuantiteInitiale?: number;
+  clientChantier?: string;
 }
 
 export interface RecentRecord {
@@ -36,7 +37,24 @@ export interface RecentRecord {
   action: string;
   quantiteStock?: number;
   situation?: ProductSituation | string;
+  clientChantier?: string;
   timestamp?: string;
+}
+
+export interface ValidOfItem {
+  of: string;
+  description?: string;
+  statut?: string;
+  client?: string;
+  codeBarre?: string;
+  cChantier?: string;
+  qte?: number | string;
+}
+
+export interface OfValidationResult {
+  valid: boolean;
+  message?: string;
+  ofDetails?: ValidOfItem;
 }
 
 export interface ApiResponse {
@@ -45,4 +63,5 @@ export interface ApiResponse {
   nom?: string;
   savedOF?: string;
   data?: RecentRecord[];
+  ofValidation?: OfValidationResult;
 }

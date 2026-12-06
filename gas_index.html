@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gestion Qualité Pro</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .scanner-laser {
+      animation: scan-line 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    @keyframes scan-line {
+      0%, 100% { top: 10%; opacity: 0.8; }
+      50% { top: 85%; opacity: 0.3; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- TOP APP HEADER -->
+  <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex justify-between items-center h-16">
+        <div class="flex items-center space-x-2 cursor-pointer" onclick="showView('dashboard')">
+          <div class="bg-blue-600 p-2 rounded-lg text-white">
+            <i data-lucide="home" class="w-5 h-5"></i>
+          </div>
+          <span class="font-bold text-xl tracking-tight">Gestion Qualité</span>
+        </div>
+        
+        <div class="flex items-center space-x-3">
+          <!-- Operator Info -->
+          <div id="header-user-badge" class="hidden sm:flex items-center bg-slate-800 px-3 py-1.5 rounded-full border border-slate-700">
+            <i data-lucide="user" class="w-4 h-4 mr-2 text-blue-400"></i>
+            <span id="header-user-name" class="text-sm font-medium">Opérateur</span>
+            <span id="header-user-id" class="ml-2 text-[10px] bg-slate-700 text-slate-300 px-1.5 py-0.5 rounded font-mono">ID: -</span>
+          </div>
+          <!-- Logout Button -->
+          <button id="header-logout-btn" onclick="logout()" class="hidden items-center text-slate-400 hover:text-white transition-colors" title="Déconnexion">
+            <i data-lucide="log-out" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 flex flex-col">
+
+    <!-- VIEW 1: LOGIN -->
+    <div id="view-login" class="flex-1 flex items-center justify-center py-8">
+      <div class="bg-white p-8 rounded-2xl shadow-xl border border-slate-100 max-w-md w-full">
+        <div class="text-center mb-8">
+          <div class="inline-flex p-4 bg-blue-50 rounded-2xl text-blue-600 mb-4 shadow-sm">
+            <i data-lucide="shield-check" class="w-10 h-10"></i>
+          </div>
+          <h2 class="text-2xl font-bold text-slate-800">Contrôle Qualité</h2>
+          <p class="text-slate-500 text-sm mt-1">Identification opérateur via l'onglet « userId »</p>
+        </div>
+
+        <form id="login-form" onsubmit="handleLoginSubmit(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-2">Identifiant Opérateur</label>
+            <div class="relative">
+              <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
+                <i data-lucide="user" class="w-5 h-5"></i>
+              </span>
+              <input 
+                id="login-id-input" 
+                type="text" 
+                required 
+                placeholder="Ex: 123456, 1111111, 222222..." 
+                class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all outline-none text-slate-800 font-mono"
+              />
+            </div>
+          </div>
+
+          <div id="login-error" class="hidden p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center space-x-2">
+            <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+            <span id="login-error-text">Identifiant introuvable.</span>
+          </div>
+
+          <button 
+            type="submit" 
+            id="login-submit-btn" 
+            class="w-full py-3 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold rounded-xl shadow-md transition-all flex items-center justify-center space-x-2"
+          >
+            <span>Connexion à l'Atelier</span>
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+        </form>
+
+        <div class="mt-6 pt-6 border-t border-slate-100">
+          <p class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider text-center mb-2.5">
+            Opérateurs configurés dans Google Sheet (onglet « userId »)
+          </p>
+          <div id="quick-operators-list" class="flex flex-wrap justify-center gap-2">
+            <button type="button" onclick="setLoginQuick('123456')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-600 px-2.5 py-1 rounded-lg border border-slate-200">123456 - Karim</button>
+            <button type="button" onclick="setLoginQuick('1111111')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-600 px-2.5 py-1 rounded-lg border border-slate-200">1111111 - ahmed</button>
+            <button type="button" onclick="setLoginQuick('222222')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-600 px-2.5 py-1 rounded-lg border border-slate-200">222222 - mohamed</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 2: DASHBOARD -->
+    <div id="view-dashboard" class="hidden space-y-6">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-800">Atelier de Production</h2>
+          <p class="text-slate-500 text-sm">Sélectionnez le poste ou le produit à contrôler</p>
+        </div>
+        <div class="flex items-center space-x-2 text-xs font-medium text-slate-500 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span>Google Sheet Connecté</span>
+        </div>
+      </div>
+
+      <!-- Sections Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <!-- Frappe -->
+        <div onclick="openProductSection('frappe', 'Frappe', 'Contrôle menuiserie frappe')" class="bg-white p-8 rounded-2xl shadow-sm border border-slate-100 border-l-4 border-l-blue-600 hover:shadow-md hover:border-blue-200 cursor-pointer transition-all group flex items-center justify-center text-center">
+          <h3 class="text-lg font-bold text-slate-800 group-hover:text-blue-600 transition-colors">Frappe</h3>
+        </div>
+
+        <!-- Coulissant Dormant -->
+        <div onclick="openProductSection('coul_dor', 'Coulissant Dormant', 'Assemblage cadre et dormant')" class="bg-white p-8 rounded-2xl shadow-sm border border-slate-100 border-l-4 border-l-indigo-600 hover:shadow-md hover:border-indigo-200 cursor-pointer transition-all group flex items-center justify-center text-center">
+          <h3 class="text-lg font-bold text-slate-800 group-hover:text-indigo-600 transition-colors">Coulissant Dormant</h3>
+        </div>
+
+        <!-- Coulissant Ouvrant -->
+        <div onclick="openProductSection('coul_ouv', 'Coulissant Ouvrant', 'Vantaux et vitrages coulissants')" class="bg-white p-8 rounded-2xl shadow-sm border border-slate-100 border-l-4 border-l-emerald-600 hover:shadow-md hover:border-emerald-200 cursor-pointer transition-all group flex items-center justify-center text-center">
+          <h3 class="text-lg font-bold text-slate-800 group-hover:text-emerald-600 transition-colors">Coulissant Ouvrant</h3>
+        </div>
+
+        <!-- Mur Rideau -->
+        <div onclick="openProductSection('murrideau', 'Mur Rideau', 'Façades vitrées et profilés')" class="bg-white p-8 rounded-2xl shadow-sm border border-slate-100 border-l-4 border-l-amber-600 hover:shadow-md hover:border-amber-200 cursor-pointer transition-all group flex items-center justify-center text-center">
+          <h3 class="text-lg font-bold text-slate-800 group-hover:text-amber-600 transition-colors">Mur Rideau</h3>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 3: QUALITY FORM & HISTORY -->
+    <div id="view-form" class="hidden space-y-6">
+      <!-- Section Header -->
+      <div class="flex items-center justify-between bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
+        <button onclick="showView('dashboard')" class="inline-flex items-center space-x-2 text-slate-500 hover:text-slate-800 font-semibold text-sm transition-colors">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i>
+          <span>Retour aux Ateliers</span>
+        </button>
+        <div class="flex items-center space-x-2">
+          <span class="text-xs font-semibold text-slate-400">Section active :</span>
+          <span id="form-section-badge" class="px-2.5 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-xs font-bold">Frappe</span>
+        </div>
+      </div>
+
+      <!-- Main Form Container -->
+      <div class="max-w-2xl mx-auto bg-white p-6 sm:p-8 rounded-2xl shadow-md border border-slate-100 space-y-5">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+          <h3 class="text-lg font-bold text-slate-800 flex items-center">
+            <i data-lucide="file-text" class="w-5 h-5 mr-2 text-blue-600"></i>
+            <span>Saisie Qualité & Stock</span>
+          </h3>
+          <span id="history-tab-name" class="font-mono text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">[frappe]</span>
+        </div>
+
+        <form id="quality-form" onsubmit="handleQualitySubmit(event)" class="space-y-4">
+            <!-- OF Input with Barcode Camera Scan Button -->
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Numéro OF / Code-barres *</label>
+                <span class="text-[10px] text-slate-400 font-mono">Source : [CodeBarre_Atlantic]</span>
+              </div>
+              <div class="flex space-x-2">
+                <div class="relative flex-1">
+                  <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
+                    <i data-lucide="hash" class="w-4 h-4"></i>
+                  </span>
+                  <input 
+                    id="form-of-input" 
+                    type="text" 
+                    required 
+                    list="gas-ofs-datalist"
+                    placeholder="Saisir ou scanner OF / Code-barre..." 
+                    oninput="handleOfInputChange(this.value)"
+                    class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-sm uppercase focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+                  />
+                  <datalist id="gas-ofs-datalist"></datalist>
+                </div>
+                <button 
+                  type="button" 
+                  onclick="openBarcodeScanner()" 
+                  class="px-3.5 py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-xl border border-blue-200 flex items-center space-x-1.5 transition-colors font-medium text-xs shadow-xs"
+                  title="Scanner code-barres par caméra"
+                >
+                  <i data-lucide="camera" class="w-4 h-4"></i>
+                  <span class="hidden sm:inline">Scanner</span>
+                </button>
+              </div>
+              <!-- Real-time OF feedback badge -->
+              <div id="of-validation-badge" class="hidden mt-1.5 p-2 rounded-xl text-xs border"></div>
+            </div>
+
+            <!-- Date -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Date d'Opération *</label>
+              <input 
+                id="form-date-input" 
+                type="date" 
+                required 
+                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+              />
+            </div>
+
+            <!-- Situation du Produit (Radio/Cards) -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Situation du produit *</label>
+              <div class="grid grid-cols-2 gap-3">
+                <label class="cursor-pointer border rounded-xl p-3 flex flex-col items-center text-center transition-all bg-slate-50 hover:bg-blue-50/50 has-[:checked]:bg-blue-50 has-[:checked]:border-blue-500 has-[:checked]:text-blue-700">
+                  <input type="radio" name="product-situation" value="Reste en stock" checked onchange="updateSituation()" class="sr-only" />
+                  <i data-lucide="package" class="w-5 h-5 mb-1 text-slate-600"></i>
+                  <span class="text-xs font-bold">Reste en stock</span>
+                  <span class="text-[10px] text-slate-400 mt-0.5">Stock conservé</span>
+                </label>
+
+                <label class="cursor-pointer border rounded-xl p-3 flex flex-col items-center text-center transition-all bg-slate-50 hover:bg-blue-50/50 has-[:checked]:bg-blue-50 has-[:checked]:border-blue-500 has-[:checked]:text-blue-700">
+                  <input type="radio" name="product-situation" value="Va être livré" onchange="updateSituation()" class="sr-only" />
+                  <i data-lucide="truck" class="w-5 h-5 mb-1 text-slate-600"></i>
+                  <span class="text-xs font-bold">Va être livré</span>
+                  <span class="text-[10px] text-slate-400 mt-0.5">Décrémente -1</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Champ Client / Chantier (Apparaît lorsque "Va être livré" est coché) -->
+            <div id="client-chantier-container" class="hidden p-3.5 bg-blue-50/80 border border-blue-200 rounded-xl space-y-1.5 transition-all">
+              <div class="flex items-center justify-between">
+                <label class="flex items-center text-xs font-bold text-blue-950 uppercase tracking-wider">
+                  <i data-lucide="building" class="w-3.5 h-3.5 mr-1.5 text-blue-600"></i>
+                  Client ou Chantier destinataire *
+                </label>
+                <span class="text-[10px] bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded font-medium">
+                  Enregistré dans [OF]
+                </span>
+              </div>
+              <input 
+                id="form-client-input" 
+                type="text" 
+                placeholder="Ex: Chantier Villa B, Client Martin..." 
+                class="w-full px-3 py-2 bg-white border border-blue-300 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none font-medium shadow-xs"
+              />
+              <p class="text-[11px] text-blue-700/80">
+                Ce nom sera directement enregistré dans la colonne <strong>Client / Chantier</strong> de la feuille <strong>OF</strong> avec le statut <strong>Livré</strong>.
+              </p>
+            </div>
+
+            <!-- Stock Input & Decrement indicator -->
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+              <div class="flex justify-between items-center text-xs">
+                <span class="font-bold text-slate-700">Stock initial déclaré :</span>
+                <input 
+                  id="form-stock-base" 
+                  type="number" 
+                  min="0" 
+                  value="1" 
+                  oninput="updateSituation()" 
+                  class="w-20 px-2 py-1 bg-white border border-slate-300 rounded font-bold text-center text-sm"
+                />
+              </div>
+              <div id="stock-calc-preview" class="flex justify-between items-center text-xs font-semibold pt-1 border-t border-slate-200 text-emerald-700">
+                <span>Stock calculé restant :</span>
+                <span id="stock-final-val" class="text-sm font-mono font-extrabold">1 unité</span>
+              </div>
+            </div>
+
+            <!-- Observation / Action -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Observation / Action</label>
+              <textarea 
+                id="form-action-input" 
+                rows="2" 
+                placeholder="Ex: Contrôle des joints et vitrage OK..." 
+                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+              ></textarea>
+            </div>
+
+            <!-- Submit Button -->
+            <button 
+              type="submit" 
+              id="form-submit-btn" 
+              class="w-full py-3 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-bold rounded-xl shadow-md transition-all flex items-center justify-center space-x-2"
+            >
+              <i data-lucide="send" class="w-4 h-4"></i>
+              <span>Valider l'enregistrement</span>
+            </button>
+
+            <!-- Feedback Badge -->
+            <div id="form-feedback" class="hidden p-3 rounded-xl text-xs flex items-center space-x-2"></div>
+        </form>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- BARCODE CAMERA SCANNER MODAL -->
+  <div id="scanner-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-100 max-w-lg w-full overflow-hidden flex flex-col">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50">
+        <h3 class="text-base font-bold text-slate-800 flex items-center">
+          <i data-lucide="camera" class="w-5 h-5 mr-2 text-blue-600"></i>
+          <span>Scanner le Code-barres OF</span>
+        </h3>
+        <button onclick="closeBarcodeScanner()" class="text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-4">
+        <!-- Video Container -->
+        <div class="relative bg-black rounded-xl overflow-hidden aspect-[4/3] flex items-center justify-center">
+          <video id="scanner-video" class="w-full h-full object-cover" playsinline></video>
+          <!-- Reticle Overlay -->
+          <div class="absolute inset-0 border-2 border-dashed border-white/40 m-8 rounded-lg pointer-events-none flex items-center justify-center">
+            <div class="scanner-laser absolute w-4/5 h-0.5 bg-red-500 shadow-[0_0_8px_#ef4444]"></div>
+          </div>
+        </div>
+
+        <p class="text-xs text-slate-500 text-center">Placez le code-barres OF devant la caméra</p>
+
+        <!-- Manual barcode fallback -->
+        <div class="flex space-x-2 pt-2 border-t border-slate-100">
+          <input id="scanner-manual-input" type="text" placeholder="Ou saisissez manuellement..." class="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono" />
+          <button onclick="applyManualBarcode()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700">Valider</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCRIPT LOGIC (Integrates with google.script.run natively) -->
+  <script>
+    // State
+    let currentUser = null;
+    let currentSection = 'frappe';
+    let currentSectionTitle = 'Frappe';
+    let videoStream = null;
+    let scanInterval = null;
+
+    // Default mock data for local test or fallback
+    let localRecentRecords = {
+      frappe: [
+        { id: 101, of: "OF-FR-2024-001", employe: "Karim", idOperateur: "123456", situation: "Reste en stock", quantiteStock: 12, date: "2024-05-20" },
+        { id: 102, of: "OF-FR-2024-002", employe: "ahmed", idOperateur: "1111111", situation: "Va être livré", quantiteStock: 4, date: "2024-05-20" }
+      ],
+      coul_dor: [
+        { id: 201, of: "OF-CD-2024-001", employe: "Karim", idOperateur: "123456", situation: "Va être livré", quantiteStock: 7, date: "2024-05-20" }
+      ],
+      coul_ouv: [
+        { id: 301, of: "OF-CO-2024-001", employe: "mohamed", idOperateur: "222222", situation: "Va être livré", quantiteStock: 24, date: "2024-05-20" }
+      ],
+      murrideau: [
+        { id: 401, of: "OF-MR-2024-001", employe: "Karim", idOperateur: "123456", situation: "Reste en stock", quantiteStock: 30, date: "2024-05-20" }
+      ]
+    };
+
+    function renderQuickOperators(list) {
+      const container = document.getElementById('quick-operators-list');
+      if (!container || !Array.isArray(list) || list.length === 0) return;
+      container.innerHTML = list.map(op =>
+        `<button type="button" onclick="setLoginQuick('${op.id}')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-600 px-2.5 py-1 rounded-lg border border-slate-200">${op.id} - ${op.nom}</button>`
+      ).join('');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      document.getElementById('form-date-input').value = new Date().toISOString().split('T')[0];
+
+      if (typeof google !== 'undefined' && google.script && google.script.run && typeof google.script.run.getOperators === 'function') {
+        google.script.run
+          .withSuccessHandler((list) => { renderQuickOperators(list); })
+          .getOperators();
+      }
+      
+      // Auto-restore user session if saved
+      const savedUser = sessionStorage.getItem('gqp_user');
+      if (savedUser) {
+        currentUser = JSON.parse(savedUser);
+        updateHeaderUser();
+        showView('dashboard');
+      } else {
+        showView('login');
+      }
+    });
+
+    function showView(view) {
+      document.getElementById('view-login').classList.add('hidden');
+      document.getElementById('view-dashboard').classList.add('hidden');
+      document.getElementById('view-form').classList.add('hidden');
+
+      if (view === 'login') {
+        document.getElementById('view-login').classList.remove('hidden');
+      } else if (view === 'dashboard') {
+        document.getElementById('view-dashboard').classList.remove('hidden');
+      } else if (view === 'form') {
+        document.getElementById('view-form').classList.remove('hidden');
+        fetchRecentRecords();
+      }
+      lucide.createIcons();
+    }
+
+    function setLoginQuick(id) {
+      document.getElementById('login-id-input').value = id;
+      handleLoginSubmit(new Event('submit'));
+    }
+
+    function handleLoginSubmit(e) {
+      if (e) e.preventDefault();
+      const id = document.getElementById('login-id-input').value.trim();
+      const errorDiv = document.getElementById('login-error');
+      const errorText = document.getElementById('login-error-text');
+      const submitBtn = document.getElementById('login-submit-btn');
+
+      if (!id) return;
+      errorDiv.classList.add('hidden');
+      submitBtn.disabled = true;
+      submitBtn.innerText = "Vérification...";
+
+      // Native Google Apps Script call: google.script.run.checkUserId(id)
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler((res) => {
+            submitBtn.disabled = false;
+            submitBtn.innerText = "Connexion à l'Atelier";
+            if (res && res.success) {
+              loginSuccess(res.user || { id: res.id || id, nom: res.nom || ('Opérateur ' + id), role: res.role || 'Opérateur' });
+            } else {
+              errorText.innerText = (res && res.message) || "Identifiant introuvable.";
+              errorDiv.classList.remove('hidden');
+            }
+          })
+          .withFailureHandler((err) => {
+            submitBtn.disabled = false;
+            submitBtn.innerText = "Connexion à l'Atelier";
+            errorText.innerText = "Erreur de connexion : " + err.message;
+            errorDiv.classList.remove('hidden');
+          })
+          .checkUserId(id);
+      } else {
+        // Fallback for preview/offline (matched with userId sheet)
+        setTimeout(() => {
+          submitBtn.disabled = false;
+          submitBtn.innerText = "Connexion à l'Atelier";
+          const fallbackUsers = {
+            '123456': { id: '123456', nom: 'Karim' },
+            '1111111': { id: '1111111', nom: 'ahmed' },
+            '222222': { id: '222222', nom: 'mohamed' }
+          };
+          const u = fallbackUsers[id];
+          if (u) {
+            loginSuccess(u);
+          } else {
+            errorText.innerText = "ID Opérateur '" + id + "' non trouvé dans l'onglet 'userId'.";
+            errorDiv.classList.remove('hidden');
+          }
+        }, 200);
+      }
+    }
+
+    function loginSuccess(user) {
+      currentUser = user;
+      sessionStorage.setItem('gqp_user', JSON.stringify(user));
+      updateHeaderUser();
+      showView('dashboard');
+    }
+
+    function logout() {
+      currentUser = null;
+      sessionStorage.removeItem('gqp_user');
+      updateHeaderUser();
+      showView('login');
+    }
+
+    function updateHeaderUser() {
+      const badge = document.getElementById('header-user-badge');
+      const logoutBtn = document.getElementById('header-logout-btn');
+      if (currentUser) {
+        badge.classList.remove('hidden');
+        logoutBtn.classList.remove('hidden');
+        document.getElementById('header-user-name').innerText = currentUser.nom;
+        document.getElementById('header-user-id').innerText = 'ID: ' + currentUser.id;
+      } else {
+        badge.classList.add('hidden');
+        logoutBtn.classList.add('hidden');
+      }
+      lucide.createIcons();
+    }
+
+    function openProductSection(section, title, desc) {
+      currentSection = section;
+      currentSectionTitle = title;
+      document.getElementById('form-section-badge').innerText = title;
+      document.getElementById('history-tab-name').innerText = '[' + section + ']';
+      showView('form');
+      updateSituation();
+      initOfList();
+    }
+
+    function updateSituation() {
+      const situation = document.querySelector('input[name="product-situation"]:checked').value;
+      const baseStock = Math.max(0, parseInt(document.getElementById('form-stock-base').value) || 0);
+      const isLivraison = situation === 'Va être livré';
+      const finalStock = isLivraison ? Math.max(0, baseStock - 1) : baseStock;
+      
+      const calcDiv = document.getElementById('stock-calc-preview');
+      const finalSpan = document.getElementById('stock-final-val');
+      const clientContainer = document.getElementById('client-chantier-container');
+      finalSpan.innerText = finalStock + ' unité' + (finalStock > 1 ? 's' : '');
+
+      if (isLivraison) {
+        calcDiv.className = "flex justify-between items-center text-xs font-semibold pt-1 border-t border-slate-200 text-blue-700";
+        finalSpan.innerText = finalStock + ' (-1 livré)';
+        if (clientContainer) clientContainer.classList.remove('hidden');
+      } else {
+        calcDiv.className = "flex justify-between items-center text-xs font-semibold pt-1 border-t border-slate-200 text-emerald-700";
+        if (clientContainer) clientContainer.classList.add('hidden');
+      }
+    }
+
+    let cachedValidOfs = [
+      { of: "OF-FR-2024-001", description: "Menuiserie Frappe Alu 2 Vantaux" },
+      { of: "OF-FR-2024-002", description: "Fenêtre Frappe 1 Vantail Oscillo-battant" },
+      { of: "OF-FR-2024-003", description: "Porte-fenêtre Frappe Serrure 3 Points" },
+      { of: "OF-FR-2024-004", description: "Châssis Fixe Frappe 120x140" },
+      { of: "OF-CD-2024-001", description: "Coulissant Dormant 70mm Bi-color" },
+      { of: "OF-CD-2024-002", description: "Coulissant Dormant Renforcé Galandage" },
+      { of: "OF-CO-2024-001", description: "Coulissant Ouvrant 2 Rails Standard" },
+      { of: "OF-CO-2024-002", description: "Coulissant Ouvrant 3 Rails Grand Format" },
+      { of: "OF-MR-2024-001", description: "Mur Rideau Grille 50mm Capot Serreur" },
+      { of: "OF-MR-2024-002", description: "Mur Rideau VEC Cadre Collé" },
+      { of: "OF-100", description: "Menuiserie Atelier Standard" },
+      { of: "OF-200", description: "Bloc Baie Coulissant" }
+    ];
+    let ofDebounceTimer = null;
+    let isOfValid = false;
+
+    function populateDatalist(list) {
+      if (!list || list.length === 0) return;
+      cachedValidOfs = list;
+      const datalist = document.getElementById('gas-ofs-datalist');
+      if (datalist) {
+        datalist.innerHTML = list.map(item => `<option value="${item.of}">${item.of}${item.description ? ' — ' + item.description : ''}</option>`).join('');
+      }
+    }
+
+    function initOfList() {
+      populateDatalist(cachedValidOfs);
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(function(serverList) {
+            if (serverList && serverList.length > 0) {
+              populateDatalist(serverList);
+            }
+          })
+          .getAllValidOfs();
+      }
+    }
+
+    function handleOfInputChange(val) {
+      clearTimeout(ofDebounceTimer);
+      const cleanVal = (val || '').trim();
+      const badge = document.getElementById('of-validation-badge');
+      const submitBtn = document.getElementById('form-submit-btn');
+
+      if (!cleanVal) {
+        badge.className = "hidden mt-1.5 p-2 rounded-xl text-xs border";
+        badge.innerHTML = "";
+        isOfValid = false;
+        return;
+      }
+
+      badge.className = "mt-1.5 p-2 rounded-xl text-xs border bg-slate-50 border-slate-200 text-slate-500 flex items-center gap-1.5";
+      badge.innerHTML = "<span>Recherche dans CodeBarre_Atlantic...</span>";
+
+      ofDebounceTimer = setTimeout(function() {
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+          google.script.run
+            .withSuccessHandler(function(res) {
+              if (res && res.valid) {
+                isOfValid = true;
+                badge.className = "mt-1.5 p-2 rounded-xl text-xs border bg-emerald-50 border-emerald-200 text-emerald-800 font-medium";
+                badge.innerHTML = "✅ <strong>Code-barres / OF Validé :</strong> " + res.of + (res.client ? " — Chantier: " + res.client : (res.description ? " (" + res.description + ")" : "")) + " <span class='text-[10px] bg-emerald-200 text-emerald-900 px-1 rounded ml-1'>CodeBarre_Atlantic</span>";
+                // Pré-remplir le client si détecté et champ vide
+                const clientInput = document.getElementById('form-client-input');
+                if (clientInput && !clientInput.value.trim() && res.client) {
+                  clientInput.value = res.client;
+                }
+              } else {
+                isOfValid = false;
+                badge.className = "mt-1.5 p-2 rounded-xl text-xs border bg-rose-50 border-rose-200 text-rose-800";
+                badge.innerHTML = "❌ <strong>Introuvable :</strong> Le numéro n'existe pas dans l'onglet 'CodeBarre_Atlantic'.";
+              }
+            })
+            .withFailureHandler(function(err) {
+              // Local fallback check
+              checkLocalOf(cleanVal, badge);
+            })
+            .checkOfNumber(cleanVal);
+        } else {
+          checkLocalOf(cleanVal, badge);
+        }
+      }, 250);
+    }
+
+    function checkLocalOf(val, badge) {
+      const match = cachedValidOfs.find(item => item.of.toLowerCase() === val.toLowerCase());
+      if (match) {
+        isOfValid = true;
+        badge.className = "mt-1.5 p-2 rounded-xl text-xs border bg-emerald-50 border-emerald-200 text-emerald-800 font-medium";
+        badge.innerHTML = "✅ <strong>OF Validé :</strong> " + match.of + (match.client ? " — " + match.client : (match.description ? " (" + match.description + ")" : ""));
+        const clientInput = document.getElementById('form-client-input');
+        if (clientInput && !clientInput.value.trim() && match.client) {
+          clientInput.value = match.client;
+        }
+      } else {
+        isOfValid = false;
+        badge.className = "mt-1.5 p-2 rounded-xl text-xs border bg-rose-50 border-rose-200 text-rose-800";
+        badge.innerHTML = "❌ <strong>Introuvable :</strong> Ce numéro n'existe pas dans la base 'CodeBarre_Atlantic'.";
+      }
+    }
+
+    function handleQualitySubmit(e) {
+      e.preventDefault();
+      const of = document.getElementById('form-of-input').value.trim();
+      const date = document.getElementById('form-date-input').value;
+      const situation = document.querySelector('input[name="product-situation"]:checked').value;
+      const baseStock = Math.max(0, parseInt(document.getElementById('form-stock-base').value) || 0);
+      const action = document.getElementById('form-action-input').value.trim();
+      const finalStock = situation === 'Va être livré' ? Math.max(0, baseStock - 1) : baseStock;
+      const clientVal = situation === 'Va être livré' ? (document.getElementById('form-client-input').value.trim()) : "";
+
+      const submitBtn = document.getElementById('form-submit-btn');
+      const feedback = document.getElementById('form-feedback');
+
+      if (!of) {
+        showFeedback("Veuillez saisir ou scanner un numéro d'OF.", false);
+        return;
+      }
+
+      if (!isOfValid) {
+        showFeedback("❌ Enregistrement refusé : L'OF '" + of + "' n'existe pas dans votre feuille Google Sheet.", false);
+        return;
+      }
+
+      if (situation === 'Va être livré' && !clientVal) {
+        showFeedback("⚠️ Veuillez renseigner le nom du client ou chantier destinataire.", false);
+        document.getElementById('form-client-input').focus();
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.innerText = "Enregistrement en cours...";
+
+      const record = {
+        page: currentSection,
+        section: currentSection,
+        produit: currentSectionTitle,
+        of: of,
+        date: date,
+        employe: currentUser ? currentUser.nom : "Opérateur",
+        idOperateur: currentUser ? currentUser.id : "123456",
+        action: action,
+        situation: situation,
+        clientChantier: clientVal,
+        client: clientVal,
+        quantiteStock: finalStock,
+        timestamp: new Date().toLocaleString('fr-FR')
+      };
+
+      // Call Google Apps Script backend
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler((res) => {
+            submitBtn.disabled = false;
+            submitBtn.innerText = "Valider l'enregistrement";
+            showFeedback(res || ("Enregistrement réussi dans l'onglet [" + currentSection + "] !"), true);
+            document.getElementById('form-of-input').value = "";
+            document.getElementById('form-action-input').value = "";
+            document.getElementById('form-client-input').value = "";
+            document.getElementById('of-validation-badge').className = "hidden mt-1.5 p-2 rounded-xl text-xs border";
+            isOfValid = false;
+            fetchRecentRecords();
+          })
+          .withFailureHandler((err) => {
+            submitBtn.disabled = false;
+            submitBtn.innerText = "Valider l'enregistrement";
+            showFeedback("Erreur : " + err.message, false);
+          })
+          .saveQualityData(record);
+      } else {
+        // Fallback local simulation
+        setTimeout(() => {
+          submitBtn.disabled = false;
+          submitBtn.innerText = "Valider l'enregistrement";
+          if (!localRecentRecords[currentSection]) localRecentRecords[currentSection] = [];
+          localRecentRecords[currentSection].unshift({
+            id: Date.now(),
+            of: of,
+            date: date,
+            employe: currentUser ? currentUser.nom : "Opérateur",
+            idOperateur: currentUser ? currentUser.id : "123456",
+            action: action,
+            situation: situation,
+            clientChantier: clientVal,
+            quantiteStock: finalStock
+          });
+          showFeedback("Enregistrement simulé OK !", true);
+          document.getElementById('form-of-input').value = "";
+          document.getElementById('form-action-input').value = "";
+          document.getElementById('form-client-input').value = "";
+          document.getElementById('of-validation-badge').className = "hidden mt-1.5 p-2 rounded-xl text-xs border";
+          isOfValid = false;
+          fetchRecentRecords();
+        }, 300);
+      }
+    }
+
+    function showFeedback(msg, isSuccess) {
+      const fb = document.getElementById('form-feedback');
+      fb.innerText = msg;
+      fb.className = isSuccess 
+        ? "p-3 rounded-xl text-xs flex items-center bg-emerald-50 text-emerald-800 border border-emerald-200"
+        : "p-3 rounded-xl text-xs flex items-center bg-rose-50 text-rose-800 border border-rose-200";
+      fb.classList.remove('hidden');
+      setTimeout(() => fb.classList.add('hidden'), 4000);
+    }
+
+    function fetchRecentRecords() {
+      const tbody = document.getElementById('history-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-4 text-center text-slate-400">Chargement...</td></tr>';
+
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler((records) => {
+            renderHistoryRows(records || []);
+          })
+          .withFailureHandler((err) => {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-4 text-center text-rose-500">Erreur chargement : ' + err.message + '</td></tr>';
+          })
+          .getRecentRecords(currentSection);
+      } else {
+        renderHistoryRows(localRecentRecords[currentSection] || []);
+      }
+    }
+
+    function renderHistoryRows(records) {
+      const tbody = document.getElementById('history-tbody');
+      if (!tbody) return;
+      if (!records || records.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">Aucun enregistrement récent.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = records.map(r => `
+        <tr class="hover:bg-slate-50 transition-colors">
+          <td class="px-4 py-3 font-mono font-bold text-slate-800">${r.of}</td>
+          <td class="px-4 py-3">
+            <div class="font-medium text-slate-800">${r.employe || 'Opérateur'}</div>
+            <div class="text-[10px] text-slate-400 font-mono">ID: ${r.idOperateur || '-'}</div>
+          </td>
+          <td class="px-4 py-3">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${r.situation === 'Va être livré' ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}">
+              ${r.situation || 'Reste en stock'}
+            </span>
+          </td>
+          <td class="px-4 py-3 font-bold font-mono text-slate-700">${r.quantiteStock !== undefined ? r.quantiteStock : '-'}</td>
+          <td class="px-4 py-3 text-slate-400">${r.date || '-'}</td>
+        </tr>
+      `).join('');
+    }
+
+    // Camera Barcode Scanner
+    async function openBarcodeScanner() {
+      document.getElementById('scanner-modal').classList.remove('hidden');
+      const video = document.getElementById('scanner-video');
+      try {
+        videoStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' }
+        });
+        video.srcObject = videoStream;
+        await video.play();
+
+        // Check for native BarcodeDetector
+        if ('BarcodeDetector' in window) {
+          const detector = new BarcodeDetector({ formats: ['code_128', 'ean_13', 'qr_code', 'ean_8'] });
+          scanInterval = setInterval(async () => {
+            try {
+              const barcodes = await detector.detect(video);
+              if (barcodes && barcodes.length > 0) {
+                applyBarcode(barcodes[0].rawValue);
+              }
+            } catch(e) {}
+          }, 400);
+        }
+      } catch (err) {
+        console.warn("Caméra non accessible ou permission refusée:", err);
+      }
+    }
+
+    function closeBarcodeScanner() {
+      document.getElementById('scanner-modal').classList.add('hidden');
+      if (scanInterval) clearInterval(scanInterval);
+      if (videoStream) {
+        videoStream.getTracks().forEach(track => track.stop());
+        videoStream = null;
+      }
+    }
+
+    function applyBarcode(val) {
+      if (!val) return;
+      const clean = val.trim();
+      document.getElementById('form-of-input').value = clean;
+      closeBarcodeScanner();
+      handleOfInputChange(clean);
+    }
+
+    function applyManualBarcode() {
+      const val = document.getElementById('scanner-manual-input').value;
+      if (val) {
+        applyBarcode(val);
+      }
+    }
+  </script>
+</body>
+</html>
